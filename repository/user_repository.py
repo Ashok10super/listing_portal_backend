@@ -41,7 +41,7 @@ class UserRepository:
 
     async def get_user_by_id(self, user_id: int) -> dict | None:
         query = """
-            SELECT u.user_id, u.user_name, u.email, r.role
+            SELECT u.user_id, u.user_name, u.email,u.phone ,r.role
             FROM "user" u
             INNER JOIN role r ON u.role_id = r.role_id
             WHERE u.user_id = $1

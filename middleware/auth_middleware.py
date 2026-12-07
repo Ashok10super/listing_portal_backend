@@ -23,6 +23,7 @@ async def auth_middleware(request: Request, call_next):
         r"^/v1/auth/register$",
         r"^/login$",
         r"^/register$",
+        r"^/v1/property-interest-live-notification$"
     ]
     is_always_public = any(re.match(pattern, path) for pattern in always_public_routes)
 

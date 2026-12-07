@@ -7,13 +7,16 @@ from error_codes.property_error_code import PropertyErrorCode
 from error_codes.search_filter_error_code import FilterLookupErrorCodes
 from repository.property_repository import PropertyRepository
 from repository.search_filter_repository import SearchFilterRepository
+from repository.user_repository import UserRepository
 from service.genearted_identity_service import GeneratedIdentityService
 from service.media_service import MediaService
+from websocket.websocket_connection import WebsocketConnectionManager
 
 
 class PropertyService:
-    def __init__(self, property_repository: PropertyRepository):
+    def __init__(self, property_repository: PropertyRepository,user_repository: UserRepository):
         self.property_repository = property_repository
+        self.user_repository = user_repository
 
     async def get_properties_list(
         self,
@@ -324,6 +327,22 @@ class PropertyService:
                 is_error=False,
                 data=metrics,
             )
+        except Exception as e:
+            logging.error(f"Error in get_property_metrics: {e}")
+            return self.__get_service_response(
+                code=PropertyErrorCode.PR109.name,
+                message=PropertyErrorCode.PR109.value,
+            )
+    async def get_live_property_interested_user(self, user_id:str, property_id:int, websocket_connection:WebsocketConnectionManager) -> Dict[str, Any]:
+        try:
+            user = await self.user_repository.get_user_by_id(user_id=int(user_id))
+            print(user)
+            del user["user_id"]
+            del user["role"]
+            interested_property = await self.property_repository.get_property_by_id(property_id=property_id)
+            notification_data = {"event":PropertyErrorCode.PR124.value,"data":{"user": user, "interested_property":interested_property},"code":PropertyErrorCode.PR124.name}
+            await websocket_connection.broadcast(notification_data)
+            print("Live buyer interest sent successfully")
         except Exception as e:
             logging.error(f"Error in get_property_metrics: {e}")
             return self.__get_service_response(

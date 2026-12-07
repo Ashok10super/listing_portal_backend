@@ -1,26 +1,32 @@
 import json
 from typing import Optional
-from fastapi import APIRouter, Request, Query, status
+from fastapi import APIRouter, Request, Query, status, WebSocket, BackgroundTasks
 from starlette.responses import JSONResponse
+from starlette.websockets import WebSocketDisconnect
+
 from data_validation.input_data_validator import property_input_validator, property_update_validator, validate_identity_generator_input
 from repository.property_repository import PropertyRepository
 from repository.generated_identity_repository import GeneratedIdentityRepository
 from repository.search_filter_repository import SearchFilterRepository
+from repository.user_repository import UserRepository
 from service.property_service import PropertyService,SearchFiltersService
 from service.genearted_identity_service import GeneratedIdentityService
 from error_codes.property_error_code import PropertyErrorCode
 from error_codes.auth_error_code import AuthErrorCode
 from config import IdentityGenerationModules
+from websocket.websocket_connection import WebsocketConnectionManager
 import logging
 logging.basicConfig(level=logging.INFO)
 
 properties_router = APIRouter(tags=["properties"])
 
 
+
 def _get_property_service(request: Request) -> PropertyService:
     db_connection = request.app.state.database_connection
     property_repo = PropertyRepository(db_connection)
-    return PropertyService(property_repo)
+    user_repo = UserRepository(db_connection)
+    return PropertyService(property_repo,user_repo)
 
 def _get_search_filter_service(request:Request) ->SearchFiltersService:
     db_connection = request.app.state.database_connection
@@ -31,6 +37,33 @@ def _get_generated_identity_service(request:Request)->GeneratedIdentityService:
     db_connection = request.app.state.database_connection
     generated_identity_repo = GeneratedIdentityRepository(db_connection)
     return GeneratedIdentityService(generated_identity_repo)
+
+websocket_connection_manager = WebsocketConnectionManager()
+
+@properties_router.websocket("/v1/property-interest-live-notification")
+async def websocket_property_interest_live(websocket: WebSocket):
+
+    print("Initializing WebSocket connection")
+
+    try:
+        await websocket_connection_manager.connect(websocket)
+
+        print("WebSocket connected successfully")
+
+        while True:
+            message = await websocket.receive_text()
+            print("Received:", message)
+
+    except WebSocketDisconnect as e:
+        print(f"Client disconnected. Code: {e.code}")
+
+    except Exception as e:
+        print("WebSocket error:", repr(e))
+
+    finally:
+        websocket_connection_manager.disconnect(websocket)
+        print("WebSocket cleanup completed")
+
 
 @properties_router.get("/v1/properties")
 async def get_properties(
@@ -182,12 +215,14 @@ async def get_properties(
 
 
 @properties_router.get("/v1/properties/liked")
-@properties_router.get("/properties/liked")
 async def get_liked_properties(
     request: Request,
     page: int = Query(1, ge=1),
     limit: int = Query(10, ge=1, le=100),
 ) -> JSONResponse:
+    print("user_id",request.state.user_id)
+    user_id = request.state.user_id
+    service = _get_property_service(request)
     user_id = getattr(request.state, "user_id", None)
     if not user_id:
         return JSONResponse(
@@ -466,7 +501,7 @@ async def create_property(request: Request) -> JSONResponse :
 
 @properties_router.post("/v1/properties/{property_id}/like")
 @properties_router.post("/properties/{property_id}/like")
-async def like_property(property_id: int, request: Request) -> JSONResponse:
+async def like_property(property_id: int, request: Request,background_tasks: BackgroundTasks) -> JSONResponse:
     user_id = getattr(request.state, "user_id", None)
     if not user_id:
         return JSONResponse(
@@ -485,6 +520,10 @@ async def like_property(property_id: int, request: Request) -> JSONResponse:
             status_code=status_code,
             content={"data": service_response.get("response")},
         )
+    else:
+        # send live notification to the admin websocket connection
+        background_tasks.add_task(service.get_live_property_interested_user, user_id, property_id,
+                                  websocket_connection_manager)
 
     return JSONResponse(
         status_code=status.HTTP_200_OK,
@@ -562,7 +601,6 @@ async def generate_identity(request: Request) -> JSONResponse:
         status_code=status.HTTP_200_OK,
         content={"data": service_response.get("response")},
     )
-
 
 
 
