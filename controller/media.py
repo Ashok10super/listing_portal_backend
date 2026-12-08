@@ -1,7 +1,6 @@
 from io import BytesIO
 import json
 from typing import Optional
-
 from fastapi import APIRouter, File, Query, UploadFile
 from starlette import status
 from starlette.requests import Request
