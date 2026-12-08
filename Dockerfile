@@ -1,22 +1,22 @@
-FROM python:3.12-slim
+# Use official lightweight Python image
+FROM python:3.14.0-slim
 
+# Prevent .pyc files and enable unbuffered logs (important for Cloud Run)
 ENV PYTHONDONTWRITEBYTECODE=1 \
-    PYTHONUNBUFFERED=1 \
-    PORT=8080
+    PYTHONUNBUFFERED=1
 
+# Set working directory
 WORKDIR /app
 
+# Install dependencies first (better layer caching)
 COPY requirements.txt .
-RUN pip install --no-cache-dir --upgrade pip \
-    && pip install --no-cache-dir -r requirements.txt
+RUN pip install --no-cache-dir -r requirements.txt
 
+# Copy application code
 COPY . .
-
-RUN useradd --create-home --uid 10001 appuser \
-    && chown -R appuser:appuser /app
-USER appuser
 
 # Cloud Run injects PORT env var — default to 8080
 ENV PORT=8080
 
+# Start the app using uvicorn directly
 CMD ["sh", "-c", "uvicorn main:app --host 0.0.0.0 --port ${PORT}"]
