@@ -1,8 +1,5 @@
 from datetime import datetime
-from idlelib import query
-
 import asyncpg
-from pip._internal import self_outdated_check
 
 
 class UserRepository:
